@@ -36,16 +36,30 @@ void main() {
 
 #VERSION_DEFINES
 
+#ifdef USE_MULTIVIEW
+#extension GL_EXT_multiview : enable
+#define ViewIndex gl_ViewIndex
+#endif
+
 #include "blur_raster_inc.glsl"
 
 layout(location = 0) in vec2 uv_interp;
 /* clang-format on */
 
-layout(set = 0, binding = 0) uniform sampler2D source_color;
+// With multiview, each texture is an array with a layer a view, and each view samples its own layer.
+#ifdef USE_MULTIVIEW
+#define SAMPLER_FORMAT sampler2DArray
+#define SAMPLE_LOD(m_tex, m_uv) textureLod(m_tex, vec3(m_uv, ViewIndex), 0.0)
+#else
+#define SAMPLER_FORMAT sampler2D
+#define SAMPLE_LOD(m_tex, m_uv) textureLod(m_tex, m_uv, 0.0)
+#endif
+
+layout(set = 0, binding = 0) uniform SAMPLER_FORMAT source_color;
 
 #ifdef MODE_GLOW_UPSAMPLE
 // When upsampling this is original downsampled texture, not the blended upsampled texture.
-layout(set = 1, binding = 0) uniform sampler2D blend_color;
+layout(set = 1, binding = 0) uniform SAMPLER_FORMAT blend_color;
 layout(constant_id = 0) const bool use_debanding = false;
 layout(constant_id = 1) const bool use_blend_color = false;
 
@@ -71,7 +85,7 @@ layout(location = 0) out vec4 frag_color;
 #ifdef MODE_GLOW_DOWNSAMPLE
 
 // https://www.shadertoy.com/view/mdsyDf
-vec4 BloomDownKernel4(sampler2D Tex, vec2 uv0) {
+vec4 BloomDownKernel4(SAMPLER_FORMAT Tex, vec2 uv0) {
 	vec2 RcpSrcTexRes = blur.source_pixel_size;
 
 	vec2 tc = (uv0 * 2.0 + 1.0) * RcpSrcTexRes;
@@ -81,10 +95,10 @@ vec4 BloomDownKernel4(sampler2D Tex, vec2 uv0) {
 	vec2 o = (0.5 + la) * RcpSrcTexRes;
 
 	vec4 c = vec4(0.0);
-	c += textureLod(Tex, tc + vec2(-1.0, -1.0) * o, 0.0) * 0.25;
-	c += textureLod(Tex, tc + vec2(1.0, -1.0) * o, 0.0) * 0.25;
-	c += textureLod(Tex, tc + vec2(-1.0, 1.0) * o, 0.0) * 0.25;
-	c += textureLod(Tex, tc + vec2(1.0, 1.0) * o, 0.0) * 0.25;
+	c += SAMPLE_LOD(Tex, tc + vec2(-1.0, -1.0) * o) * 0.25;
+	c += SAMPLE_LOD(Tex, tc + vec2(1.0, -1.0) * o) * 0.25;
+	c += SAMPLE_LOD(Tex, tc + vec2(-1.0, 1.0) * o) * 0.25;
+	c += SAMPLE_LOD(Tex, tc + vec2(1.0, 1.0) * o) * 0.25;
 
 	return c;
 }
@@ -94,7 +108,7 @@ vec4 BloomDownKernel4(sampler2D Tex, vec2 uv0) {
 #ifdef MODE_GLOW_UPSAMPLE
 
 // https://www.shadertoy.com/view/mdsyDf
-vec4 BloomUpKernel4(sampler2D Tex, vec2 uv0) {
+vec4 BloomUpKernel4(SAMPLER_FORMAT Tex, vec2 uv0) {
 	vec2 RcpSrcTexRes = blur.source_pixel_size;
 
 	vec2 uv = uv0 * 0.5 + 0.5;
@@ -117,10 +131,10 @@ vec4 BloomUpKernel4(sampler2D Tex, vec2 uv0) {
 	lx *= RcpSrcTexRes.xx;
 	ly *= RcpSrcTexRes.yy;
 
-	vec4 c00 = textureLod(Tex, tc + vec2(lx.x, ly.x), 0.0);
-	vec4 c10 = textureLod(Tex, tc + vec2(lx.y, ly.x), 0.0);
-	vec4 c01 = textureLod(Tex, tc + vec2(lx.x, ly.y), 0.0);
-	vec4 c11 = textureLod(Tex, tc + vec2(lx.y, ly.y), 0.0);
+	vec4 c00 = SAMPLE_LOD(Tex, tc + vec2(lx.x, ly.x));
+	vec4 c10 = SAMPLE_LOD(Tex, tc + vec2(lx.y, ly.x));
+	vec4 c01 = SAMPLE_LOD(Tex, tc + vec2(lx.x, ly.y));
+	vec4 c11 = SAMPLE_LOD(Tex, tc + vec2(lx.y, ly.y));
 
 	vec2 w = abs(uvF * 2.0 - lw);
 
@@ -187,10 +201,10 @@ void main() {
 
 	// We skipped a level, so gather 16 closest samples now.
 
-	vec4 color = textureLod(source_color, (block_pos + vec2(1.0, 1.0)) * blur.source_pixel_size, 0.0);
-	color += textureLod(source_color, (block_pos + vec2(1.0, 3.0)) * blur.source_pixel_size, 0.0);
-	color += textureLod(source_color, (block_pos + vec2(3.0, 1.0)) * blur.source_pixel_size, 0.0);
-	color += textureLod(source_color, (block_pos + vec2(3.0, 3.0)) * blur.source_pixel_size, 0.0);
+	vec4 color = SAMPLE_LOD(source_color, (block_pos + vec2(1.0, 1.0)) * blur.source_pixel_size);
+	color += SAMPLE_LOD(source_color, (block_pos + vec2(1.0, 3.0)) * blur.source_pixel_size);
+	color += SAMPLE_LOD(source_color, (block_pos + vec2(3.0, 1.0)) * blur.source_pixel_size);
+	color += SAMPLE_LOD(source_color, (block_pos + vec2(3.0, 3.0)) * blur.source_pixel_size);
 	frag_color = color * 0.25;
 
 	// Apply strength a second time since it usually gets added at each level.
@@ -219,7 +233,7 @@ void main() {
 	frag_color = BloomUpKernel4(source_color, floor(gl_FragCoord.xy)) * blur.glow_strength; // "glow_strength" here is actually the glow level. It is always 1.0, except for the first upsample where we need to apply the level to two textures at once.
 	if (use_blend_color) {
 		vec2 uv = floor(gl_FragCoord.xy) + 0.5;
-		frag_color += textureLod(blend_color, uv * blur.dest_pixel_size, 0.0) * blur.glow_level;
+		frag_color += SAMPLE_LOD(blend_color, uv * blur.dest_pixel_size) * blur.glow_level;
 	}
 
 	if (use_debanding) {
