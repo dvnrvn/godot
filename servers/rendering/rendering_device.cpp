@@ -3616,7 +3616,10 @@ RenderingDevice::FramebufferFormatID RenderingDevice::framebuffer_format_create_
 	LocalVector<RDD::AttachmentStoreOp> store_ops;
 	for (int64_t i = 0; i < p_attachments.size(); i++) {
 		load_ops.push_back(RDD::ATTACHMENT_LOAD_OP_CLEAR);
-		store_ops.push_back(RDD::ATTACHMENT_STORE_OP_STORE);
+		// Render pass compatibility ignores load and store ops, but some drivers (Mesa turnip) disable the
+		// fragment density map on a pass that stores a multisample attachment, and build every pipeline
+		// created against that pass without it. Never store multisample attachments here.
+		store_ops.push_back(p_attachments[i].samples > TEXTURE_SAMPLES_1 ? RDD::ATTACHMENT_STORE_OP_DONT_CARE : RDD::ATTACHMENT_STORE_OP_STORE);
 	}
 
 	RDD::RenderPassID render_pass = _render_pass_create(driver, p_attachments, p_passes, load_ops, store_ops, p_view_count, vrs_method, p_vrs_attachment, vrs_texel_size, &samples); // Actions don't matter for this use case.
