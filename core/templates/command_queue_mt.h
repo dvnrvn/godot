@@ -194,16 +194,20 @@ class CommandQueueMT {
 
 			lock.temp_unlock();
 			cmd_local->call();
+			// The command's arguments go before the lock is taken again: a destructor may take another
+			// lock, and a thread holding that one may be about to push here. A queued Ref<Image>, the last
+			// reference, frees its image, and ~Resource takes ResourceCache::lock, which the resource
+			// loader holds around set_path(), where a CompressedTexture2D pushes texture_set_path().
+			const bool sync = cmd_local->sync;
+			cmd_local->~CommandBase();
 			lock.temp_relock();
 
-			if (unlikely(cmd_local->sync)) {
+			if (unlikely(sync)) {
 				sync_head++;
 				lock.temp_unlock(); // Give an opportunity to awaiters right away.
 				sync_cond_var.notify_all();
 				lock.temp_relock();
 			}
-
-			cmd_local->~CommandBase();
 
 			flush_read_ptr += size;
 		}
