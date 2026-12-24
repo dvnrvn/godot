@@ -221,6 +221,31 @@ RID RendererSceneRenderImplementation::RenderForwardMobile::RenderBufferDataForw
 	return RID();
 }
 
+bool RenderForwardMobile::RenderBufferDataForwardMobile::xr_density_map_needs_resample() {
+	ERR_FAIL_NULL_V(render_buffers, false);
+
+	// The density map from the XR runtime is sized for the whole XR render target. If we render to smaller buffers (3D scaling),
+	// or to only a part of them (the XR render region), attaching it as is would cover the wrong area, so we resample
+	// it into our own VRS texture instead.
+	bool resample = false;
+#ifndef XR_DISABLED
+	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
+	ERR_FAIL_NULL_V(texture_storage, false);
+
+	// Our own VRS texture is only written when VRS updates are enabled.
+	if (render_buffers->get_vrs_mode() == RSE::VIEWPORT_VRS_XR && texture_storage->render_target_get_vrs_update_mode(render_buffers->get_render_target()) != RSE::VIEWPORT_VRS_UPDATE_DISABLED) {
+		Rect2i render_region = texture_storage->render_target_get_render_region(render_buffers->get_render_target());
+		bool partial_region = render_region != Rect2i() && render_region != Rect2i(Point2i(), render_buffers->get_internal_size());
+
+		if (partial_region || render_buffers->get_internal_size() != render_buffers->get_target_size()) {
+			Ref<XRInterface> xr_interface = XRServer::get_singleton()->get_primary_interface();
+			resample = xr_interface.is_valid() && RD::get_singleton()->vrs_get_method() == RD::VRS_METHOD_FRAGMENT_DENSITY_MAP && xr_interface->get_vrs_texture_format() == XRInterface::XR_VRS_TEXTURE_FORMAT_FRAGMENT_DENSITY_MAP;
+		}
+	}
+#endif // XR_DISABLED
+	return resample;
+}
+
 RID RenderForwardMobile::RenderBufferDataForwardMobile::get_vrs_texture() {
 	ERR_FAIL_NULL_V(render_buffers, RID());
 
@@ -232,7 +257,7 @@ RID RenderForwardMobile::RenderBufferDataForwardMobile::get_vrs_texture() {
 		if (xr_interface.is_valid()) {
 			bool use_vrs_fragment_density_map = RD::get_singleton()->vrs_get_method() == RD::VRS_METHOD_FRAGMENT_DENSITY_MAP && xr_interface->get_vrs_texture_format() == XRInterface::XR_VRS_TEXTURE_FORMAT_FRAGMENT_DENSITY_MAP;
 			bool use_vrs_rasterization_rate_map = RD::get_singleton()->vrs_get_method() == RD::VRS_METHOD_RASTERIZATION_RATE_MAP && xr_interface->get_vrs_texture_format() == XRInterface::XR_VRS_TEXTURE_FORMAT_RASTERIZATION_RATE_MAP;
-			if (use_vrs_fragment_density_map || use_vrs_rasterization_rate_map) {
+			if (use_vrs_rasterization_rate_map || (use_vrs_fragment_density_map && !xr_density_map_needs_resample())) {
 				vrs_texture = xr_interface->get_vrs_texture();
 			}
 		}
@@ -879,7 +904,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 
 	RENDER_TIMESTAMP("Prepare 3D Scene");
 
-	_update_vrs(rb);
+	_update_vrs(rb, rb_data.is_valid() && rb_data->xr_density_map_needs_resample());
 
 	if (rb->has_texture(RB_SCOPE_VRS, RB_TEXTURE)) {
 		global_pipeline_data_required.use_vrs = true;

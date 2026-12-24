@@ -42,6 +42,8 @@ private:
 		VRS_MULTIVIEW,
 		VRS_RG,
 		VRS_RG_MULTIVIEW,
+		VRS_DENSITY_MAP,
+		VRS_DENSITY_MAP_MULTIVIEW,
 		VRS_MAX,
 	};
 
@@ -50,6 +52,8 @@ private:
 		float res1;
 		float res2;
 		float res3;
+		float region_offset[2]; // Only for density maps: where in the destination (0.0 to 1.0) the source starts,
+		float region_scale[2]; // and how much of it the source covers.
 	};
 
 	struct VRSShader {
@@ -63,10 +67,11 @@ public:
 	VRS();
 	~VRS();
 
-	void copy_vrs(RID p_source_rd_texture, RID p_dest_framebuffer, bool p_multiview = false);
+	// If p_dest_region is not empty, it is the part of the destination (in its texels) the whole source is stretched over. The rest of the destination gets the edge of the source.
+	void copy_vrs(RID p_source_rd_texture, RID p_dest_framebuffer, bool p_multiview = false, bool p_source_is_density_map = false, const Rect2i &p_dest_region = Rect2i());
 
 	Size2i get_vrs_texture_size(const Size2i p_base_size) const;
-	void update_vrs_texture(RID p_vrs_fb, RID p_render_target);
+	void update_vrs_texture(RID p_vrs_fb, RID p_render_target, bool p_resample_xr_density_map = false);
 };
 
 } // namespace RendererRD

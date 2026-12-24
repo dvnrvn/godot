@@ -205,7 +205,7 @@ bool OpenXRFBFoveationExtension::is_foveation_eye_tracked_enabled() const {
 	return is_enabled() && meta_foveation_eye_tracked_ext && meta_vulkan_swapchain_create_info_ext && meta_foveation_eye_tracked_properties.supportsFoveationEyeTracked;
 }
 
-void OpenXRFBFoveationExtension::get_fragment_density_offsets(LocalVector<Vector2i> &r_offsets) {
+void OpenXRFBFoveationExtension::get_fragment_density_offsets(LocalVector<Vector2i> &r_offsets, const Size2i &p_render_area_size) {
 	// Must be called from rendering thread!
 	ERR_NOT_ON_RENDER_THREAD;
 
@@ -235,6 +235,11 @@ void OpenXRFBFoveationExtension::get_fragment_density_offsets(LocalVector<Vector
 
 	r_offsets.reserve(XR_FOVEATION_CENTER_SIZE_META);
 	Size2 dims = openxr_api->get_recommended_target_size() * 0.5;
+	if (p_render_area_size != Size2i() && openxr_api->get_density_map_texture().is_valid()) {
+		// The renderer stretches the runtime's density map over the area it draws to (3D scaling, render region),
+		// so the offsets, which are in pixels of that area, are scaled with it.
+		dims = Size2(p_render_area_size) * 0.5;
+	}
 	for (uint32_t i = 0; i < XR_FOVEATION_CENTER_SIZE_META; ++i) {
 		const XrVector2f &xr_center = state.foveationCenter[i];
 		r_offsets.push_back(Vector2i((int)(xr_center.x * dims.x), (int)(xr_center.y * dims.y)));

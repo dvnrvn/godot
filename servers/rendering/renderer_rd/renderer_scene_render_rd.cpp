@@ -1311,7 +1311,7 @@ bool RendererSceneRenderRD::is_using_radiance_octmap_array() const {
 	return sky.sky_use_octmap_array;
 }
 
-void RendererSceneRenderRD::_update_vrs(Ref<RenderSceneBuffersRD> p_render_buffers) {
+void RendererSceneRenderRD::_update_vrs(Ref<RenderSceneBuffersRD> p_render_buffers, bool p_resample_xr_density_map) {
 	if (p_render_buffers.is_null()) {
 		return;
 	}
@@ -1343,7 +1343,7 @@ void RendererSceneRenderRD::_update_vrs(Ref<RenderSceneBuffersRD> p_render_buffe
 
 			RID vrs_fb = FramebufferCacheRD::get_singleton()->get_cache_multipass(textures, passes, p_render_buffers->get_view_count());
 
-			vrs->update_vrs_texture(vrs_fb, p_render_buffers->get_render_target());
+			vrs->update_vrs_texture(vrs_fb, p_render_buffers->get_render_target(), p_resample_xr_density_map);
 		}
 	}
 }

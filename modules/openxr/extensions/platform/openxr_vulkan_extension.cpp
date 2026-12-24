@@ -210,14 +210,14 @@ bool OpenXRVulkanExtension::use_fragment_density_offsets() {
 	return fb_foveation->is_foveation_eye_tracked_enabled();
 }
 
-void OpenXRVulkanExtension::get_fragment_density_offsets(LocalVector<VkOffset2D> &r_vk_offsets, const Vector2i &p_granularity) {
+void OpenXRVulkanExtension::get_fragment_density_offsets(LocalVector<VkOffset2D> &r_vk_offsets, const Vector2i &p_granularity, const Size2i &p_render_area_size) {
 	OpenXRFBFoveationExtension *fb_foveation = OpenXRFBFoveationExtension::get_singleton();
 	if (fb_foveation == nullptr) {
 		return;
 	}
 
 	LocalVector<Vector2i> offsets;
-	fb_foveation->get_fragment_density_offsets(offsets);
+	fb_foveation->get_fragment_density_offsets(offsets, p_render_area_size);
 
 	r_vk_offsets.reserve(offsets.size());
 	for (Vector2i offset : offsets) {

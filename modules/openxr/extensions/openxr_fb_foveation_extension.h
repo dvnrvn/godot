@@ -73,7 +73,7 @@ public:
 	void set_foveation_dynamic(XrFoveationDynamicFB p_foveation_dynamic);
 
 	bool is_foveation_eye_tracked_enabled() const;
-	void get_fragment_density_offsets(LocalVector<Vector2i> &r_offsets);
+	void get_fragment_density_offsets(LocalVector<Vector2i> &r_offsets, const Size2i &p_render_area_size);
 
 	void set_foveation_with_subsampled_images_enabled(bool p_enabled);
 	bool is_foveation_with_subsampled_images_enabled() const;

@@ -20,6 +20,8 @@ layout(push_constant, std430) uniform Params {
 	float res1;
 	float res2;
 	float res3;
+	vec2 region_offset;
+	vec2 region_scale;
 }
 params;
 
@@ -57,6 +59,8 @@ layout(push_constant, std430) uniform Params {
 	float res1;
 	float res2;
 	float res3;
+	vec2 region_offset;
+	vec2 region_scale;
 }
 params;
 
@@ -67,12 +71,22 @@ void main() {
 	vec2 uv = uv_interp;
 #endif
 
+#ifdef DENSITY_MAP
+	// The source covers a region of the destination. Outside of it we use the source's edge (its coarsest density).
+	uv.xy = clamp((uv.xy - params.region_offset) / params.region_scale, vec2(0.0), vec2(1.0));
+#endif
+
 	// Input is standardized. R for X, G for Y, 0.0 (0) = 1, 0.33 (85) = 2, 0.66 (170) = 3, 1.0 (255) = 8
 	vec4 color = textureLod(source_color, uv, 0.0);
 
 #ifdef SPLIT_RG
+#ifdef DENSITY_MAP
+	// Input is already a density map according to VK_EXT_fragment_density_map, we only resample it.
+	frag_color = max(color.rg, vec2(1.0f / 255.0f));
+#else
 	// Density map for VRS according to VK_EXT_fragment_density_map, we can use as is.
 	frag_color = max(vec2(1.0f) - color.rg, vec2(1.0f / 255.0f));
+#endif
 #else
 	// Output image shading rate image for VRS according to VK_KHR_fragment_shading_rate.
 	color.r = clamp(floor(color.r * params.max_texel_factor + 0.1), 0.0, params.max_texel_factor);

@@ -2966,9 +2966,11 @@ RID OpenXRAPI::get_depth_texture() {
 RID OpenXRAPI::get_density_map_texture() {
 	ERR_NOT_ON_RENDER_THREAD_V(RID());
 
-	// If we're rendering to a smaller region of the swapchain, then we can't use
-	// the FDM from the OpenXR runtime.
-	if (get_combined_render_region() != Rect2i(Point2i(), render_state.main_swapchain_size)) {
+	// If we're rendering to a smaller region of a swapchain with subsampled images, the images are laid out
+	// for the whole swapchain, so we can't use the FDM from the OpenXR runtime.
+	// Without subsampled images the map only sets the shading rate, and the renderer resamples it
+	// to the region it draws to.
+	if (render_state.use_subsampled_images && get_combined_render_region() != Rect2i(Point2i(), render_state.main_swapchain_size)) {
 		return RID();
 	}
 
