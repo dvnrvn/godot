@@ -28,6 +28,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#import "display_server_macos_offscreen.h"
 #import "godot_application.h"
 #import "os_macos.h"
 
@@ -66,6 +67,7 @@ __attribute__((visibility("default"))) int main(int argc, char **argv) {
 	int wait_for_debugger = 0; // wait 5 second by default
 	bool is_embedded = false;
 	bool is_headless = false;
+	bool is_offscreen = false;
 
 	for (int i = 0; i < argc; i++) {
 		if (strcmp("-NSDocumentRevisionsDebugMode", argv[i]) == 0) {
@@ -96,6 +98,12 @@ __attribute__((visibility("default"))) int main(int argc, char **argv) {
 			is_headless = true;
 		}
 
+		// The offscreen display server renders without a window, so like headless it needs no NSApplication.
+		if (i < argc - 1 && strcmp("--display-driver", argv[i]) == 0 && strcmp("offscreen", argv[i + 1]) == 0) {
+			is_headless = true;
+			is_offscreen = true;
+		}
+
 		args.ptr()[argsc] = argv[i];
 		argsc++;
 	}
@@ -112,6 +120,9 @@ __attribute__((visibility("default"))) int main(int argc, char **argv) {
 #endif
 	} else if (is_headless) {
 		os = memnew(OS_MacOS_Headless(args[0], remaining_args, remaining_args > 0 ? &args[1] : nullptr));
+		if (is_offscreen) {
+			DisplayServerMacOSOffscreen::register_offscreen_driver();
+		}
 	} else {
 		os = memnew(OS_MacOS_NSApp(args[0], remaining_args, remaining_args > 0 ? &args[1] : nullptr));
 	}

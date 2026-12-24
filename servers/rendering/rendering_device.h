@@ -88,6 +88,7 @@ private:
 
 	bool local_device_processing = false;
 	bool is_main_instance = false;
+	bool is_main_without_window = false; // The main instance of a display server that renders without any window.
 
 protected:
 	static void _bind_methods();
@@ -1911,7 +1912,8 @@ public:
 #endif
 
 public:
-	Error initialize(RenderingContextDriver *p_context, DisplayServerEnums::WindowID p_main_window = DisplayServerEnums::INVALID_WINDOW_ID);
+	// A device without a main window is a local device, unless p_main_without_window is set (a display server that renders without any window).
+	Error initialize(RenderingContextDriver *p_context, DisplayServerEnums::WindowID p_main_window = DisplayServerEnums::INVALID_WINDOW_ID, bool p_main_without_window = false);
 	void finalize();
 
 	void _set_max_fps(int p_max_fps);

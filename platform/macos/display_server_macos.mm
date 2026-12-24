@@ -3598,6 +3598,13 @@ bool DisplayServerMacOS::is_window_transparency_available() const {
 }
 
 DisplayServer *DisplayServerMacOS::create_func(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
+	if (NSApp == nil) {
+		// Only OS_MacOS_NSApp creates the application. Without it (the offscreen display server), this display
+		// server must not be tried as a fallback, as it would create a window and a Dock icon.
+		r_error = ERR_UNAVAILABLE;
+		return nullptr;
+	}
+
 	DisplayServer *ds = memnew(DisplayServerMacOS(p_rendering_driver, p_mode, p_vsync_mode, p_flags, p_position, p_resolution, p_screen, p_context, p_parent_window, r_error));
 	if (r_error != OK) {
 		if (p_rendering_driver == "vulkan") {

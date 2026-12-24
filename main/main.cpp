@@ -2820,6 +2820,9 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 			// Disable audio output so it doesn't appear in the list of applications outputting sound in the OS.
 			// On macOS, this also prevents the project manager from inhibiting suspend.
 			audio_driver = "Dummy";
+		} else if (display_driver == "offscreen") {
+			// No window, so no sound either, as with --headless.
+			audio_driver = NULL_AUDIO_DRIVER;
 		} else {
 			audio_driver = GLOBAL_GET("audio/driver/driver");
 		}
