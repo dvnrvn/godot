@@ -43,6 +43,10 @@
 #include "servers/rendering/rendering_server.h"
 #include "servers/rendering/rendering_server_globals.h"
 
+#ifdef RD_ENABLED
+#include "servers/rendering/rendering_device.h"
+#endif
+
 #ifdef ANDROID_ENABLED
 #include "core/os/os.h"
 #endif
@@ -1388,11 +1392,6 @@ bool OpenXRAPI::create_main_swapchains(const Size2i &p_size) {
 }
 
 void OpenXRAPI::destroy_session() {
-	// TODO need to figure out if we're still rendering our current frame
-	// in a separate rendering thread and if so,
-	// if we need to wait for completion.
-	// We could be pulling the rug from underneath rendering...
-
 	if (running) {
 		if (session != XR_NULL_HANDLE) {
 			if (!is_spatial_container_enabled()) {
@@ -1410,7 +1409,11 @@ void OpenXRAPI::destroy_session() {
 	render_state.depth_views.clear();
 
 	free_main_swapchains();
-	OpenXRSwapChainInfo::free_queued();
+
+	// Frames still in flight on the GPU can read the swapchain images, and xrDestroySwapchain
+	// releases them right away, so the queued swapchains are freed on the rendering thread
+	// after it waited for the GPU.
+	free_queued_swapchains();
 
 	main_swapchain_size = Size2i();
 
@@ -1445,7 +1448,7 @@ void OpenXRAPI::destroy_session() {
 		}
 
 		// Rerun this just in case any of our extensions freed up swapchains.
-		OpenXRSwapChainInfo::free_queued();
+		free_queued_swapchains();
 
 		end_debug_label_region();
 
@@ -2486,6 +2489,21 @@ void OpenXRAPI::_set_render_session_running_rt(bool p_is_running) {
 	openxr_api->render_state.running = p_is_running;
 }
 
+void OpenXRAPI::_free_queued_swapchains_rt() {
+	// Must be called from rendering thread!
+	ERR_NOT_ON_RENDER_THREAD;
+
+	// Only the rendering thread may use the rendering device.
+#ifdef RD_ENABLED
+	RenderingDevice *rendering_device = RenderingServer::get_singleton()->get_rendering_device();
+	if (rendering_device) {
+		rendering_device->_flush_and_stall_for_all_frames();
+	}
+#endif // RD_ENABLED
+
+	OpenXRSwapChainInfo::free_queued();
+}
+
 void OpenXRAPI::_set_render_display_info_rt(XrTime p_predicted_display_time, bool p_should_render) {
 	// Must be called from rendering thread!
 	ERR_NOT_ON_RENDER_THREAD;
@@ -2615,6 +2633,19 @@ void OpenXRAPI::allocate_view_buffers(uint32_t p_view_count, uint32_t p_primary_
 	ERR_FAIL_NULL(rendering_server);
 
 	rendering_server->call_on_render_thread(callable_mp_static(&OpenXRAPI::_allocate_view_buffers_rt).bind(p_view_count, p_primary_view_count, p_submit_depth_buffer));
+}
+
+void OpenXRAPI::free_queued_swapchains() {
+	RenderingServer *rendering_server = RenderingServer::get_singleton();
+	if (!rendering_server) {
+		OpenXRSwapChainInfo::free_queued();
+		return;
+	}
+
+	// If we're rendering on a separate thread, it may still be processing the last frames. Free the swapchains
+	// there, and wait for it, so they are gone when we return.
+	rendering_server->call_on_render_thread(callable_mp_static(&OpenXRAPI::_free_queued_swapchains_rt));
+	rendering_server->sync();
 }
 
 void OpenXRAPI::set_render_session_running(bool p_is_running) {

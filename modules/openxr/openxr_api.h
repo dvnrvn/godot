@@ -293,6 +293,7 @@ private:
 	bool obtain_swapchain_formats();
 	bool create_main_swapchains(const Size2i &p_size);
 	void free_main_swapchains();
+	void free_queued_swapchains();
 	void destroy_session();
 
 	// action map
@@ -414,6 +415,7 @@ private:
 
 	static void _allocate_view_buffers_rt(uint32_t p_view_count, uint32_t p_primary_view_count, bool p_submit_depth_buffer);
 	static void _set_render_session_running_rt(bool p_is_running);
+	static void _free_queued_swapchains_rt();
 	static void _set_render_display_info_rt(XrTime p_predicted_display_time, bool p_should_render);
 	static void _set_render_play_space_rt(uint64_t p_play_space);
 	static void _set_render_environment_blend_mode_rt(int32_t p_environment_blend_mode);
